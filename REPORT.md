@@ -1,5 +1,111 @@
 # Engine Efficiency Report (Batch 1)
 
+## Final audit / readiness verdict (2026-12-08)
+- **Verdict: NOT READY for release or Redmi 12 gameplay sign-off.** This review
+  has been updated after a follow-up shader refinement: it now removes the
+  prior sharpening taps/halos and reduces both present paths to one source
+  sample per output fragment. Source review found no direct control/touch code
+  change, obvious out-of-range scratch access, or mismatch between OpenGL and
+  Vulkan grade equations. GLSL compilation, Android/Vulkan build, automated
+  tests, and on-device timing/gameplay remain unavailable, so syntax validity
+  and zero timing regression are not established.
+- **Current present-shader before/after:** before this refinement, each path
+  performed a center fetch plus four adjacent luma fetches, then sharpened
+  composed output (including UI/text), applied up-to-24% vibrance, and used an
+  exposure-1.25 ACES-inspired per-channel curve. After: exactly one LOD-0
+  center sample remains; neighboring-pixel sharpening and Vulkan texture-size
+  query are removed. A restrained luminance S-curve adjusts luma by
+  `0.12*Y*(1-Y)*(2Y-1)`, then adjusts chroma with at most 14% muted-color
+  vibrance, attenuated for warm hues and high luminance. Positive/negative
+  chroma headroom caps saturation against the graded luma. Alpha and Vulkan
+  opacity behavior remain unchanged.
+- **Visual trade-off:** removal of the local high-pass filter avoids its
+  sharpening halos and prevents extra processing from exaggerating UI/text
+  edges. The new S-curve is much gentler than the prior ACES-inspired remap;
+  expect subtle shadow separation/highlight emphasis and cleaner color, not an
+  unverified “cinematic leap.” Because the source is normalized display RGB,
+  this is signal-space grading, not physically linear HDR tone mapping.
+- **Shader syntax checks:** GLSL 4.30 supports `textureSize`, `textureLod`,
+  integer texture dimensions, vector arithmetic, and the functions used in
+  `opengl_present.frag`; Vulkan GLSL 4.50 supports the same operations and the
+  existing descriptor-array switch/dynamic-index variants. The shader embed
+  CMake command passes for both shaders, but this validates string/header
+  generation only, not GLSL parsing, SPIR-V validation, descriptors, or runtime
+  behavior. `glslangValidator`, `glslc`, `spirv-val`, and `spirv-opt` are absent.
+- **Cross-API parity:** both shaders use identical Rec.709-style luma weights,
+  luma S-curve, warm/bright vibrance attenuation, headroom limit, and 14% cap.
+  Vulkan samples its existing selected screen id through the dynamic-index or
+  constant-index fallback. OpenGL preserves source alpha; Vulkan still
+  multiplies the full result by its existing opacity. Driver precision/format
+  behavior and actual image parity remain runtime checks.
+- **Memory safety:** the three new scratch vectors are instance-owned under
+  `ENABLE_MM3D_PRESENTATION`; they are touched only in the serial Vulkan
+  rasterizer draw path, use bounded input sizes from the existing branches,
+  are fully overwritten for the elements consumed, and are not retained by
+  decoder outputs. High-water capacity is about 98,496 bytes (96.2 KiB), not
+  97 KiB exactly; first-use/growth allocation remains. No unchecked guest index
+  or new asynchronous reference was introduced in these edits. A build/sanitizer
+  run was unavailable.
+- **Controls/gameplay timing:** no input, touch, audio, guest CPU/JIT, or timing
+  code is modified. Present shader reads are reduced from five to one per
+  output pixel compared with the immediately preceding shader revision,
+  recovering four samples and one texture-size query while keeping additional
+  grading ALU. Relative to the pre-enhancement baseline, grading still adds
+  ALU; absolute GPU cost/FPS/thermal effect is unmeasured. The 96.2 KiB retained
+  CPU scratch is bounded and only grows when guarded interpolation paths run.
+- **Edge-case risks:** (1) signal-space grading is not linear-light color
+  management and may change colors compared with a reference display pipeline;
+  check skin, dark scenes, and highlights on captures. (2) Headroom limits
+  guard vibrance, but final luma/chroma reconstruction can still differ by
+  floating-point precision and channel clipping at extremes. (3) Vulkan shader
+  array compilation must cover both `ARRAY_DYNAMIC_INDEX` and switch fallback
+  variants. No neighboring taps means no added border sampling or local
+  sharpening halos.
+- **Repository validation path:** `.github/workflows/mm3d-android-release.yml`
+  provisions Android NDK, Qt Android/host kits, Vulkan dependencies, and invokes
+  `:app:assembleVanillaPerformance`; its tests include Python unittest
+  discovery and native MM3D game-language/mounted-player tests. This workspace
+  has no Android SDK environment, Qt6Core/Vulkan pkg-config packages, configured
+  build directory, GLSL compiler/validator, `clang-format`, or Ninja. The
+  workflow itself was inspected, not run.
+- **Executed validation output:** embedded shader-header generation passed for
+  both files; committed patch whitespace check passed. GLSL compile tools were
+  unavailable; no native/Android build, CI workflow, automated gameplay/input
+  tests, GPU capture, or Redmi 12 FPS/thermal/RAM measurement was run.
+
+## Follow-up: single-sample cinematic grade (2026-12-08)
+- Removed the four neighbor `textureLod` calls, the detail high-pass/sharpen
+  clamp, and Vulkan `GetScreenSize`; both shaders now have one source texture
+  fetch per output fragment. This removes the prior causes of UI/text halos
+  and extra neighbor bandwidth.
+- Replaced the strong ACES-inspired curve with the same mild luma-domain
+  contrast illusion in both APIs:
+  `Y' = clamp(Y + 0.12*Y*(1-Y)*(2Y-1), 0, 1)`. It preserves endpoints and the
+  midpoint while darkening below-midpoint values slightly and lifting
+  above-midpoint values slightly.
+- Perceptual vibrance is capped at `0.14*(1-S)`, with highlight attenuation
+  `1-smoothstep(0.68,0.92,Y)` and warm-color attenuation
+  `1-0.65*smoothstep(0.025,0.11,R-G)*(1-smoothstep(0.03,0.14,G-B))`.
+  Chroma is reconstructed around luma and its multiplier is capped by the
+  positive/negative channel headroom at `Y'`, then output is clamped to `[0,1]`.
+- Engine-side change in this working tree remains the prior guarded Vulkan
+  interpolation scratch reuse (three retained vectors, about 96.2 KiB maximum).
+  No further JIT, synchronization, input, audio, or window-mode changes were
+  made; speculative tuning would risk timing/gameplay or add unverified
+  renderer state.
+- Redmi 12 prediction: four fewer fragment samples than the previous shader
+  revision should lower present-pass texture bandwidth and remove the former
+  edge-sharpen overhead, while replacing it with modest arithmetic. Net
+  frame-time/thermal gain is unknown; grading ALU could still cost more than a
+  plain pass-through. Scratch retention remains a small bounded RAM trade-off.
+- Verification output: `CMake shader header generation: PASS (OpenGL + Vulkan)`;
+  `Cross-API Luminance/ColorGrade parity: PASS`; one selected source sample in
+  each API's `main`: PASS; `git diff --check: PASS`. `glslangValidator`,
+  `glslc`, `spirv-val`, `spirv-opt`, and `clang-format` are unavailable.
+  Android SDK environment variables and Qt/Vulkan development packages are
+  absent; no configured build directory exists. Compilation and device
+  behavior remain unverified.
+
 ## Vulkan CPU interpolation scratch reuse
 - Scope: `src/video_core/renderer_vulkan/vk_rasterizer.cpp` and
   `vk_rasterizer.h`, under `ENABLE_MM3D_PRESENTATION`.

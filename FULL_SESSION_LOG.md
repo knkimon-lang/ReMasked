@@ -100,3 +100,77 @@
   project tests, or device tests were run.
 - Autonomous documentation addition: added this audit and the above precise
   before/after/resource tradeoff to `REPORT.md`.
+
+## 2026-12-08 committed-change audit and readiness
+- Audited committed target changes in `opengl_present.frag`,
+  `vulkan_present.frag`, `vk_rasterizer.cpp`, and `vk_rasterizer.h` on
+  `smart-shaders-work` (HEAD `d3342c4`). Worktree was clean before this
+  documentation update.
+- Syntax/parity: both present shaders use matching luma, sharpen, vibrance,
+  and filmic equations; Vulkan samples and queries dimensions using the same
+  selected screen-id fallback. Existing Vulkan opacity and source alpha
+  behavior are unchanged. CMake embedded-header generation succeeded, but is
+  not a GLSL syntax compiler. No GLSL/SPIR-V validator exists in PATH, so GLSL
+  syntax, descriptor variants, SPIR-V, and runtime shader behavior remain
+  unverified.
+- Scratch safety: persistent buffers are instance-owned, used in the existing
+  serial rasterizer path, and replay limits bound converted inputs. The largest
+  retained total is about 98,496 bytes (96.2 KiB). No race/lifetime escape was
+  identified by source review; build/sanitizer confirmation was unavailable.
+- Controls/audio/gameplay behavior: the changes do not modify those paths or
+  guest timing. “Zero timing regression” is not established because the
+  present path adds four texture reads plus math per fragment; real GPU frame
+  pacing and thermals require testing on the target device.
+- Risks recorded in `REPORT.md`: possible gamma-encoded input to the filmic
+  curve; sampler-dependent edge handling; halos/noise on UI and text; GPU
+  overhead at high resolution; both Vulkan descriptor-index compilation
+  variants need testing.
+- Tool/workflow audit: the repo's Android workflow specifies Qt Android/host
+  kits, NDK, Vulkan dependencies, Python unit tests, native game-language and
+  mounted-player tests, then `:app:assembleVanillaPerformance`. Local probes:
+  no Android SDK env, Qt6Core/Vulkan development packages, configured build,
+  GLSL compiler/validator, `clang-format`, or Ninja.
+- Validation results: embedded CMake shader-header generation passed for both
+  sources; `git diff --check` passed. No GLSL compile, native/Android build,
+  project tests, runtime controls test, Redmi 12 gameplay, FPS, thermal, or
+  memory measurement was performed.
+- Final verdict: **NOT READY for release/device sign-off** pending shader
+  compilation (including Vulkan variants), Android ARM64 performance build,
+  automated tests, and target-device visual/timing/control/audio stability
+  checks. No functional defect was confirmed by source review, but validation
+  coverage is insufficient for a zero-regression claim.
+
+## 2026-12-08 low-bandwidth shader refinement
+- Updated only the two present shaders and the report/log. Existing engine
+  scratch reuse remains unchanged; no JIT, sync, touch, control, audio, guest
+  timing, or window-mode code was modified.
+- Before: center plus four neighbor fetches per output pixel, luma high-pass
+  sharpening on the composed output (including UI/text), strong ACES-inspired
+  per-channel mapping, and up-to-24% vibrance. After: one LOD-0 sample only;
+  removed four taps, sharpening, and Vulkan dimension query. This avoids
+  neighbor-filter halos on UI/text and reduces sample count from five to one.
+- Matching OpenGL/Vulkan output math: luma is Rec.709-weighted. Luma S-curve is
+  `Y'=clamp(Y+0.12*Y*(1-Y)*(2Y-1),0,1)`. Saturation is channel span divided by
+  `max(maxRGB,1e-4)`. Vibrance request is capped at
+  `0.14*(1-S)*(1-smoothstep(0.68,0.92,Y))*(1-0.65*warm)`, with
+  `warm=smoothstep(0.025,0.11,R-G)*(1-smoothstep(0.03,0.14,G-B))`. Chroma is
+  scaled around Y and limited by available positive/negative channel headroom
+  around Y'; final RGB is clamped to `[0,1]`.
+- OpenGL source alpha remains intact; Vulkan applies its original opacity to
+  RGB and alpha. The more restrained signal-space grade aims for gentle
+  shadow/highlight separation and controlled color, not HDR reconstruction.
+- Redmi 12 prediction: fewer texture reads and no local sharpen may reduce
+  bandwidth/halo risk versus the previous shader revision, with modest ALU
+  replacing the filter. No measured FPS, thermal, or energy results; it may
+  still cost more than the original pass-through. Prior retained conversion
+  scratch adds at most ~96.2 KiB after guarded interpolation warm-up.
+- Build/check output after this change: `CMake shader header generation: PASS
+  (OpenGL + Vulkan)`; `Cross-API Luminance/ColorGrade parity: PASS`;
+  `OpenGL: one source sample in main: PASS`; `Vulkan: one selected-source
+  fetch in main; static switch fallback preserved: PASS`; `Neighbor sharpening
+  and Vulkan texture-size query removed: PASS`; `git diff --check: PASS`.
+  `glslangValidator`, `glslc`, `spirv-val`, `spirv-opt`, and `clang-format` are
+  unavailable; Android SDK environment variables and Qt/Vulkan development
+  packages are absent. No shader compile, app build, automated tests, or
+  Redmi 12 runtime validation was possible. Final readiness remains NOT READY
+  for device/release sign-off pending those checks.
