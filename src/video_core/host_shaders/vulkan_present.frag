@@ -23,19 +23,22 @@ layout (set = 0, binding = 0) uniform sampler2D screen_textures[3];
 
 vec4 GetScreen(int screen_id) {
 #ifdef ARRAY_DYNAMIC_INDEX
-    return texture(screen_textures[screen_id], frag_tex_coord);
+    return textureLod(screen_textures[screen_id], frag_tex_coord, 0.0);
 #else
+    // Vulkan path uses a constant-index fallback when dynamic array indexing is unavailable.
     switch (screen_id) {
     case 0:
-        return texture(screen_textures[0], frag_tex_coord);
+        return textureLod(screen_textures[0], frag_tex_coord, 0.0);
     case 1:
-        return texture(screen_textures[1], frag_tex_coord);
+        return textureLod(screen_textures[1], frag_tex_coord, 0.0);
     case 2:
-        return texture(screen_textures[2], frag_tex_coord);
+    default:
+        return textureLod(screen_textures[2], frag_tex_coord, 0.0);
     }
 #endif
 }
 
 void main() {
+    // Pass-through present with uniform opacity modulation (matches existing compositing behavior).
     color = GetScreen(screen_id_l) * opacity;
 }

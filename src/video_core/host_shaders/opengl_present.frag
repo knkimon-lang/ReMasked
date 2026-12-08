@@ -14,5 +14,6 @@ uniform vec4 o_resolution;
 uniform int layer;
 
 void main() {
-    color = texture(color_texture, frag_tex_coord);
+    // Pass-through present: sample the already-resolved screen texture without modifying color/luma.
+    color = textureLod(color_texture, frag_tex_coord, 0.0);
 }
