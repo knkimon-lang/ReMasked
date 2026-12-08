@@ -174,3 +174,37 @@
   packages are absent. No shader compile, app build, automated tests, or
   Redmi 12 runtime validation was possible. Final readiness remains NOT READY
   for device/release sign-off pending those checks.
+
+## 2026-12-08 split-tone and immersion pass
+- Changed only the OpenGL/Vulkan present shader grades and these reports/logs.
+  No engine core, JIT, synchronization, touch mapping, audio pipeline, or guest
+  timing code was changed in this pass.
+- Both APIs now add a matched subtle split-tone after luma/vibrance:
+  `tone_split=0.16*(smoothstep(0.50,0.92,Y')-(1-smoothstep(0.08,0.50,Y')))*
+  min(Y',1-Y')*smoothstep(0.02,0.18,S)`, applied along
+  `(0.0722,0,-0.2126)`. Given Rec.709 luma coefficients, the axis has zero
+  weighted luma. Highlights warm slightly, shadows cool slightly; the
+  min-luma taper protects black/white endpoints, and saturation gating
+  suppresses tint on neutral pixels/UI text. Existing output clamp and alpha
+  semantics remain.
+- Shader before: single sample, luma S-curve, gamut-limited vibrance. After:
+  same one sample and grade plus scalar split-tone ALU; no new fetches,
+  descriptor changes, memory allocation, render pass, or edge filter.
+- Safe immersion concepts documented (not implemented): optional user-provided
+  soundtrack replacement with out-of-game preload/no runtime DSP; render-only,
+  reversible camera easing/deadzone presets that leave touch and guest
+  simulation timing untouched; reviewed static localization with fallback,
+  scalable text, and no per-frame translation allocations.
+- Redmi 12 prediction: negligible additional memory and small ALU cost; prior
+  retained renderer scratch remains about 96.2 KiB maximum for reduced
+  allocation churn on guarded particle replay candidates. No measured FPS,
+  thermal, battery, audio underrun, or perception result. Immersion features
+  should be opt-in and profiled on the 8 GB device with virtual RAM expansion
+  disabled.
+- Validation planned/performed for final state: embedded-header generation for
+  both shaders, exact grade parity and fetch-budget checks, and `git diff
+  --check`; output is included in final handoff. No GLSL compiler, Android
+  build dependencies, target device, or runtime input/audio test was available.
+- Readiness remains **NOT VERIFIED** for release/gameplay until shader compile,
+  Android ARM64 build/tests, visual comparison, input/audio stability, and
+  Redmi 12 frame-time/thermal measurements are completed.

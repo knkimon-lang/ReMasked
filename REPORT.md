@@ -106,6 +106,64 @@
   absent; no configured build directory exists. Compilation and device
   behavior remain unverified.
 
+## Follow-up: restrained split-tone and immersion plan (2026-12-08)
+- **Shader addition:** both `ColorGrade` functions now add the same small
+  luma-neutral split tone after the existing single-sample luma curve and
+  gamut-bounded vibrance. Warm highlights and cool shadows are blended with
+  `tone_split = 0.16 * (smoothstep(0.50,0.92,Y') -
+  (1-smoothstep(0.08,0.50,Y'))) * min(Y',1-Y') *
+  smoothstep(0.02,0.18,S)`. The RGB axis `(0.0722,0,-0.2126)` has zero
+  Rec.709-weighted luminance, so it shifts hue without intentionally changing
+  brightness. The endpoint taper protects near-black and near-white values;
+  saturation gating leaves neutral UI/text and grayscale areas essentially
+  untouched. Existing per-channel clamp is retained.
+- **Before/after and cost:** prior grade had only luma curve plus muted-color
+  vibrance. The new grade adds two `smoothstep` weight evaluations, a small
+  scalar/vector multiply-add, and no texture samples, buffers, or passes. It
+  maintains one screen sample in OpenGL and one selected-screen sample in
+  Vulkan. Mood improvement is intentionally subtle; on-device color accuracy,
+  skin-tone response, and perception are not measured. The extra ALU is small
+  relative to a fragment texture fetch, but no GPU timing was captured.
+- **UI and stability:** no edge sharpening, spatial filter, extra resolution
+  query, or alpha edit was added. Neutral text/backgrounds receive no meaningful
+  split-tone because `S` is near zero; saturated UI artwork can receive a faint
+  hue shift, so verify menus and subtitle legibility on screenshots. Vulkan
+  continues to apply the existing opacity to all output channels.
+- **Engine efficiency retained:** Vulkan CPU-interpolation conversion vectors
+  remain instance-local, retained-capacity buffers for bounded burst,
+  snow/forest, and leaf candidate paths. They eliminate repeated heap churn
+  after capacity warm-up at the cost of roughly 96.2 KiB maximum persistent
+  scratch. No JIT cache, guest scheduler, stream-buffer waits, audio timing, or
+  touch/input sampling was changed; no wider engine change was justified
+  without profiling and a regression harness.
+- **Safe immersion ideas (not implemented):**
+  - Orchestral/audio polish: offer an optional, user-installed soundtrack
+    replacement using correctly licensed assets and the existing audio path;
+    predecode/prebuffer outside gameplay and preserve original gain, channels,
+    loop points, and latency. Avoid per-frame resampling, convolution/reverb,
+    or always-on DSP on Redmi 12. Verify audio underruns and memory budget.
+  - Movement/camera feel: expose conservative, reversible camera acceleration/
+    smoothing presets and separate camera deadzone from movement deadzone.
+    Keep touch mappings and raw input polling intact; apply visual camera easing
+    only in presentation/render interpolation, not guest movement or game
+    simulation time. Compare input latency and frame pacing.
+  - Localization/text clarity: use reviewed native-language strings, fallback
+    to the game's original text, and offer UI scale/line-wrap/contrast options.
+    Keep changes in static resources; avoid runtime translation parsing,
+    per-frame string creation, and font-atlas duplication. Test text clipping,
+    touch hit regions, and save/menu terminology per locale.
+- **Redmi 12 impact prediction:** split-tone should add negligible memory and
+  modest ALU only; the engine scratch reuse trades ~96.2 KiB for fewer
+  candidate-draw allocations. Suggested immersion work should be opt-in and
+  avoid extra DSP/render passes. No numeric FPS, battery, thermal, or RAM
+  improvement is claimed; measure on the actual 8 GB device with virtual RAM
+  expansion disabled.
+- **Verification:** final shader header generation, API math parity/sampling
+  checks, and whitespace check are recorded in the session log. GLSL/SPIR-V
+  compilers, Android SDK, Qt/Vulkan development packages, and device hardware
+  are unavailable here. This remains source-level readiness, not release or
+  gameplay sign-off.
+
 ## Vulkan CPU interpolation scratch reuse
 - Scope: `src/video_core/renderer_vulkan/vk_rasterizer.cpp` and
   `vk_rasterizer.h`, under `ENABLE_MM3D_PRESENTATION`.

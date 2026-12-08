@@ -39,7 +39,14 @@ vec3 ColorGrade(vec3 rgb) {
         min((1.0 - graded_luminance) / max(positive_chroma, 1e-4),
             graded_luminance / max(negative_chroma, 1e-4));
     float saturation_scale = min(1.0 + vibrance, gamut_headroom);
-    return clamp(vec3(graded_luminance) + chroma * saturation_scale, 0.0, 1.0);
+    vec3 vibrant = vec3(graded_luminance) + chroma * saturation_scale;
+    float shadow_weight = 1.0 - smoothstep(0.08, 0.50, graded_luminance);
+    float highlight_weight = smoothstep(0.50, 0.92, graded_luminance);
+    float tone_split = 0.16 * (highlight_weight - shadow_weight) *
+                       min(graded_luminance, 1.0 - graded_luminance) *
+                       smoothstep(0.02, 0.18, saturation);
+    vec3 split_tone = vec3(0.0722, 0.0, -0.2126);
+    return clamp(vibrant + split_tone * tone_split, 0.0, 1.0);
 }
 
 void main() {
