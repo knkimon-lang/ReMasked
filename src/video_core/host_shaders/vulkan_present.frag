@@ -39,6 +39,8 @@ vec4 GetScreen(int screen_id) {
 }
 
 void main() {
-    // Pass-through present with uniform opacity modulation (matches existing compositing behavior).
-    color = GetScreen(screen_id_l) * opacity;
+    vec4 source = GetScreen(screen_id_l);
+    float luminance = dot(source.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 clearer = source.rgb * 1.0404 - luminance * 0.0204 + 0.49;
+    color = vec4(clearer, source.a) * opacity;
 }

@@ -1,4 +1,28 @@
-# Shader Improvement Report (Batch 1)
+# Shader Improvement Report (Batch 2)
+
+## Redmi 12 present-pass update
+- Scope was restricted to `src/video_core/host_shaders/opengl_present.frag`,
+  `src/video_core/host_shaders/vulkan_present.frag`, and this report/log.
+- Both present shaders now apply a subtle 2% saturation and contrast adjustment
+  after the existing explicit LOD-0 screen sample. The two affine grading
+  stages are algebraically combined into one RGB expression to avoid
+  intermediate work. Alpha remains source alpha;
+  Vulkan opacity modulation remains after grading, preserving the existing
+  compositing order and touch/control behavior.
+- Expected Redmi 12 impact: negligible extra fragment arithmetic per output
+  pixel, with no added texture reads, buffers, or allocations. The small
+  contrast/saturation lift is intended to clarify midtone separation and color;
+  actual perceptual impact and frame-time change are unmeasured pending device
+  testing.
+- The final present shaders do not receive scene normals or linear depth, so
+  fabricated lighting/depth effects were not added. No CPU/GPU/memory savings
+  were measured to reinvest; the change is intentionally limited to a restrained
+  output grade rather than claiming an optimization.
+- Validation: source-level diff/whitespace review only. Shader compilation,
+  builds, automated tests, and Redmi 12 gameplay were not run in this
+  environment.
+
+## Previous shader work (Batch 1)
 
 ## Scope / constraints
 - Inspected shader sources under `src/video_core/host_shaders/`, renderer shader loading/compilation (`src/video_core/renderer_opengl/*`, `src/video_core/renderer_vulkan/*`), and the host-shader embed/build path (`src/video_core/host_shaders/CMakeLists.txt`, `StringShaderHeader.cmake`).

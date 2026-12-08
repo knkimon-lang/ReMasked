@@ -14,6 +14,8 @@ uniform vec4 o_resolution;
 uniform int layer;
 
 void main() {
-    // Pass-through present: sample the already-resolved screen texture without modifying color/luma.
-    color = textureLod(color_texture, frag_tex_coord, 0.0);
+    vec4 source = textureLod(color_texture, frag_tex_coord, 0.0);
+    float luminance = dot(source.rgb, vec3(0.2126, 0.7152, 0.0722));
+    vec3 clearer = source.rgb * 1.0404 - luminance * 0.0204 + 0.49;
+    color = vec4(clearer, source.a);
 }
