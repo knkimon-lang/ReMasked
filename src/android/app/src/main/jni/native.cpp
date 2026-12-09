@@ -1440,9 +1440,16 @@ jobjectArray Java_org_citra_citra_1emu_NativeLibrary_getSavestateInfo(
     return array;
 }
 
-void Java_org_citra_citra_1emu_NativeLibrary_saveState([[maybe_unused]] JNIEnv* env,
-                                                       [[maybe_unused]] jobject obj, jint slot) {
-    Core::System::GetInstance().SendSignal(Core::System::Signal::Save, slot);
+jboolean Java_org_citra_citra_1emu_NativeLibrary_saveStateNative(
+    [[maybe_unused]] JNIEnv* env, [[maybe_unused]] jobject obj, jint slot) {
+    return Core::System::GetInstance().SendSignal(Core::System::Signal::Save, slot)
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
+jint Java_org_citra_citra_1emu_NativeLibrary_getSaveStateStatus([[maybe_unused]] JNIEnv* env,
+                                                                [[maybe_unused]] jobject obj) {
+    return static_cast<jint>(Core::System::GetInstance().GetSaveStateStatus());
 }
 
 void Java_org_citra_citra_1emu_NativeLibrary_loadState([[maybe_unused]] JNIEnv* env,
