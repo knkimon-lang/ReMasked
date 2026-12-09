@@ -2,6 +2,8 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include <array>
+
 #include "common/logging/log.h"
 #include "common/microprofile.h"
 #include "common/settings.h"
@@ -691,6 +693,24 @@ void RendererOpenGL::DrawSingleScreenStereo(const ScreenInfo& screen_info_l,
  */
 void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool flipped) {
     const OpenGLState state_before_present = state;
+    std::array<GLint, 4> previous_viewport{};
+    glGetIntegerv(GL_VIEWPORT, previous_viewport.data());
+
+    GLint previous_read_framebuffer = 0;
+    GLint previous_draw_framebuffer = 0;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read_framebuffer);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous_draw_framebuffer);
+
+    GLint previous_active_texture = GL_TEXTURE0;
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &previous_active_texture);
+    std::array<GLint, 2> previous_textures{};
+    std::array<GLint, 2> previous_samplers{};
+    for (u32 unit = 0; unit < previous_textures.size(); ++unit) {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_textures[unit]);
+        glGetIntegerv(GL_SAMPLER_BINDING, &previous_samplers[unit]);
+    }
+    glActiveTexture(previous_active_texture);
 
     if (settings.bg_color_update_requested.exchange(false)) {
         // Update background color before drawing
@@ -763,9 +783,22 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         }
     }
     ResetSecondLayerOpacity();
+    state.cull = state_before_present.cull;
     state.depth = state_before_present.depth;
     state.blend = state_before_present.blend;
+    state.color_mask = state_before_present.color_mask;
+    state.stencil = state_before_present.stencil;
     state.Apply();
+    glViewport(previous_viewport[0], previous_viewport[1],
+               previous_viewport[2], previous_viewport[3]);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, previous_read_framebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previous_draw_framebuffer);
+    for (u32 unit = 0; unit < previous_textures.size(); ++unit) {
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous_textures[unit]));
+        glBindSampler(unit, static_cast<GLuint>(previous_samplers[unit]));
+    }
+    glActiveTexture(previous_active_texture);
 }
 
 void RendererOpenGL::ApplySecondLayerOpacity(float opacity) {
