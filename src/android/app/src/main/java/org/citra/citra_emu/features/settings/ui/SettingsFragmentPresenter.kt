@@ -982,7 +982,8 @@ class SettingsFragmentPresenter(private val fragmentView: SettingsFragmentView) 
                     R.string.async_shaders,
                     R.string.async_shaders_description,
                     BooleanSetting.ASYNC_SHADERS.key,
-                    BooleanSetting.ASYNC_SHADERS.defaultValue
+                    BooleanSetting.ASYNC_SHADERS.defaultValue,
+                    isEnabled = false
                 )
             )
             add(

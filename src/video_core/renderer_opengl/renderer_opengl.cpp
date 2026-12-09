@@ -402,6 +402,8 @@ void RendererOpenGL::InitOpenGLObjects() {
 }
 
 void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
+    // Asynchronous compilation is mandatory to keep present-time shader setup off the hot path.
+    Settings::values.async_shader_compilation = true;
     // Link shaders and get variable locations
     std::string shader_data = fragment_shader_precision_OES;
     if (render_3d == Settings::StereoRenderOption::Anaglyph) {

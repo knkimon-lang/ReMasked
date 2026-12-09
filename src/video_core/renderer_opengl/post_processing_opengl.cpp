@@ -253,6 +253,7 @@ std::vector<std::string> GetPostProcessingShaderList(bool anaglyph) {
 }
 
 std::string GetCinematicPostProcessingShaderCode() {
+    // This is only used during shader reload, never inside the frame presentation loop.
     return std::string(dolphin_shader_header) + cinematic_default_shader;
 }
 
