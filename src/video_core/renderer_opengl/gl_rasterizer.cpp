@@ -644,15 +644,45 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
         state.Apply();
 
         std::size_t max_vertices = 3 * (VERTEX_BUFFER_SIZE / (3 * sizeof(HardwareVertex)));
-        for (std::size_t base_vertex = 0; base_vertex < vertex_batch.size();
+        std::array<GLint, 64> first_vertices{};
+        std::array<GLint, 64> vertex_counts{};
+        GLsizei draw_count = 0;
+        std::size_t base_vertex = 0;
+        for (; base_vertex < vertex_batch.size() &&
+               draw_count < static_cast<GLsizei>(first_vertices.size());
              base_vertex += max_vertices) {
-            const std::size_t vertices = std::min(max_vertices, vertex_batch.size() - base_vertex);
+            const std::size_t vertices =
+                std::min(max_vertices, vertex_batch.size() - base_vertex);
             const std::size_t vertex_size = vertices * sizeof(HardwareVertex);
 
-            const auto [vbo, offset, _] = vertex_buffer.Map(vertex_size, sizeof(HardwareVertex));
+            const auto [vbo, offset, _] =
+                vertex_buffer.Map(vertex_size, sizeof(HardwareVertex));
             std::memcpy(vbo, vertex_batch.data() + base_vertex, vertex_size);
             vertex_buffer.Unmap(vertex_size);
 
+            first_vertices[draw_count] =
+                static_cast<GLint>(offset / sizeof(HardwareVertex));
+            vertex_counts[draw_count] = static_cast<GLint>(vertices);
+            ++draw_count;
+        }
+
+        if (!driver.IsOpenGLES() && glMultiDrawArrays && draw_count > 0) {
+            glMultiDrawArrays(GL_TRIANGLES, first_vertices.data(), vertex_counts.data(),
+                              draw_count);
+        } else {
+            for (GLsizei i = 0; i < draw_count; ++i) {
+                glDrawArrays(GL_TRIANGLES, first_vertices[i], vertex_counts[i]);
+            }
+        }
+
+        for (; base_vertex < vertex_batch.size(); base_vertex += max_vertices) {
+            const std::size_t vertices =
+                std::min(max_vertices, vertex_batch.size() - base_vertex);
+            const std::size_t vertex_size = vertices * sizeof(HardwareVertex);
+            const auto [vbo, offset, _] =
+                vertex_buffer.Map(vertex_size, sizeof(HardwareVertex));
+            std::memcpy(vbo, vertex_batch.data() + base_vertex, vertex_size);
+            vertex_buffer.Unmap(vertex_size);
             glDrawArrays(GL_TRIANGLES, static_cast<GLint>(offset / sizeof(HardwareVertex)),
                          static_cast<GLsizei>(vertices));
         }

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <codecvt>
+#include <span>
 #include <thread>
 #include <dlfcn.h>
 
@@ -1585,9 +1586,12 @@ JNIEXPORT jbyteArray JNICALL Java_org_citra_citra_1emu_NativeLibrary_dekuiDecode
     if(!input || width<8 || height<8 || width>4096 || height>4096 || width%8 || height%8 || format!=13)return nullptr;
     const std::size_t length=std::size_t(width)*height;
     if(std::size_t(env->GetArrayLength(input))!=length)return nullptr;
-    std::vector<u8> raw(length),linear(length*4);
-    env->GetByteArrayRegion(input,0,length,reinterpret_cast<jbyte*>(raw.data()));
+    std::vector<u8> linear(length*4);
+    jbyte* pinned = reinterpret_cast<jbyte*>(env->GetPrimitiveArrayCritical(input, nullptr));
+    if (!pinned) return nullptr;
+    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned), length};
     VideoCore::UNSWIZZLE_TABLE[format](width,height,0,length,linear,raw);
+    env->ReleasePrimitiveArrayCritical(input, pinned, JNI_ABORT);
     Common::FlipRGBA8Texture(linear,width,height);
     auto result=env->NewByteArray(linear.size());env->SetByteArrayRegion(result,0,linear.size(),reinterpret_cast<const jbyte*>(linear.data()));return result;
 }
@@ -1599,12 +1603,14 @@ JNIEXPORT jlongArray JNICALL Java_org_citra_citra_1emu_NativeLibrary_dekuiTextur
     const auto pixel_format=static_cast<VideoCore::PixelFormat>(format);
     const std::size_t length=std::size_t(width)*height*VideoCore::GetFormatBpp(pixel_format)/8;
     if(std::size_t(env->GetArrayLength(input))<length)return nullptr;
-    std::vector<u8> raw(length);
-    env->GetByteArrayRegion(input,0,length,reinterpret_cast<jbyte*>(raw.data()));
+    jbyte* pinned = reinterpret_cast<jbyte*>(env->GetPrimitiveArrayCritical(input, nullptr));
+    if (!pinned) return nullptr;
+    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned), length};
     std::vector<u8> linear(std::size_t(width)*height*VideoCore::GetFormatBytesPerPixel(pixel_format));
     VideoCore::UNSWIZZLE_TABLE[format](width,height,0,length,linear,raw);
     const jlong hashes[]={static_cast<jlong>(Common::CityHash64(reinterpret_cast<const char*>(raw.data()),raw.size())),
                           static_cast<jlong>(Common::CityHash64(reinterpret_cast<const char*>(linear.data()),linear.size()))};
+    env->ReleasePrimitiveArrayCritical(input, pinned, JNI_ABORT);
     auto result=env->NewLongArray(2);env->SetLongArrayRegion(result,0,2,hashes);return result;
 }
 
