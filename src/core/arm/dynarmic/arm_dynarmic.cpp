@@ -1881,8 +1881,10 @@ void ARM_Dynarmic::ServeBreak([[maybe_unused]] int signal) {
 std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     Dynarmic::A32::UserConfig config;
     config.callbacks = cb.get();
-    constexpr std::size_t jit_code_cache_size = 128 * 1024 * 1024;
-    config.code_cache_size = jit_code_cache_size;
+    // ARM64 Dynarmic supports at most 128 MiB of JIT code cache. The backend
+    // clears the cache when this reservation fills, preventing unbounded growth.
+    constexpr std::size_t kJitCodeCacheSize = 128 * 1024 * 1024;
+    config.code_cache_size = kJitCodeCacheSize;
     config.optimizations |= Dynarmic::OptimizationFlag::FastDispatch;
     config.optimizations |= Dynarmic::OptimizationFlag::BlockLinking;
     config.optimizations |= Dynarmic::OptimizationFlag::ReturnStackBuffer;
@@ -1893,9 +1895,6 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     ) {
         config.page_table = &current_page_table->GetPointerArray();
     }
-#ifdef ENABLE_MM3D_PRESENTATION
-    if(camera_tracing) config.code_cache_size = 16 * 1024 * 1024;
-#endif
     config.coprocessors[15] = std::make_shared<DynarmicCP15>(cp15_state);
     config.define_unpredictable_behaviour = true;
 

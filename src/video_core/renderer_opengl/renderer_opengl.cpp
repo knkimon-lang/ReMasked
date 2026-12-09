@@ -408,6 +408,7 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
     Settings::values.async_shader_compilation = true;
     // Link shaders and get variable locations
     std::string shader_data = fragment_shader_precision_OES;
+    shader_data.reserve(64 * 1024);
     if (render_3d == Settings::StereoRenderOption::Anaglyph) {
         if (Settings::values.anaglyph_shader_name.GetValue() == "Dubois (builtin)") {
             shader_data += HostShaders::OPENGL_PRESENT_ANAGLYPH_FRAG;

@@ -254,8 +254,11 @@ std::vector<std::string> GetPostProcessingShaderList(bool anaglyph) {
 }
 
 std::string GetCinematicPostProcessingShaderCode() {
-    // This is only used during shader reload, never inside the frame presentation loop.
-    return std::string(dolphin_shader_header) + cinematic_default_shader;
+    // Build the bundled shader once; this function is used only on shader reload,
+    // never from the per-frame presentation hot path.
+    static const std::string bundled_shader =
+        std::string(dolphin_shader_header) + cinematic_default_shader;
+    return bundled_shader;
 }
 
 std::string GetPostProcessingShaderCode(bool anaglyph, std::string_view shader) {
