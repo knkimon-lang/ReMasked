@@ -2,6 +2,8 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include <algorithm>
+
 #include "common/scope_exit.h"
 #include "common/settings.h"
 #include "video_core/custom_textures/material.h"
@@ -137,13 +139,13 @@ bool TextureRuntime::NeedsConversion(const Surface& surface) const {
 }
 
 VideoCore::StagingData TextureRuntime::FindStaging(u32 size, bool upload) {
-    if (size > staging_buffer.size()) {
-        staging_buffer.resize(size);
-    }
+    ASSERT_MSG(size <= staging_buffer.size(),
+               "Texture staging request exceeds fixed 64 MiB allocation");
+    const u32 staging_size = std::min(size, static_cast<u32>(staging_buffer.size()));
     return VideoCore::StagingData{
-        .size = size,
+        .size = staging_size,
         .offset = 0,
-        .mapped = std::span{staging_buffer.data(), size},
+        .mapped = std::span{staging_buffer.data(), staging_size},
     };
 }
 

@@ -195,7 +195,7 @@ Thread* ThreadManager::PopNextReadyThread() {
     Thread* thread = GetCurrentThread();
 
     while (true) {
-        std::vector<std::pair<u32, Thread*>> skipped;
+        size_t skipped_count = 0;
         u32 next_priority{};
         next = nullptr;
 
@@ -210,7 +210,8 @@ Thread* ThreadManager::PopNextReadyThread() {
                     next = thread;
                     break;
                 } else if (!next->CanSchedule()) {
-                    skipped.push_back({next_priority, next});
+                    ASSERT(skipped_count < skipped_threads.size());
+                    skipped_threads[skipped_count++] = {next_priority, next};
                 }
 
             } while (!next->CanSchedule());
@@ -218,13 +219,15 @@ Thread* ThreadManager::PopNextReadyThread() {
             do {
                 std::tie(next_priority, next) = ready_queue.pop_first();
                 if (next && !next->CanSchedule()) {
-                    skipped.push_back({next_priority, next});
+                    ASSERT(skipped_count < skipped_threads.size());
+                    skipped_threads[skipped_count++] = {next_priority, next};
                 }
             } while (next && !next->CanSchedule());
         }
 
-        for (auto it = skipped.rbegin(); it != skipped.rend(); it++) {
-            ready_queue.push_front(it->first, it->second);
+        for (size_t i = skipped_count; i > 0; --i) {
+            const auto& skipped = skipped_threads[i - 1];
+            ready_queue.push_front(skipped.first, skipped.second);
         }
 
         // Try to time limit the selected thread on core 1

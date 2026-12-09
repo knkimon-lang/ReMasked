@@ -97,7 +97,8 @@ private:
     const Driver& driver;
     const VideoCore::RendererBase& renderer;
     BlitHelper blit_helper;
-    std::vector<u8> staging_buffer;
+    static constexpr u32 STAGING_BUFFER_SIZE = 64U * 1024U * 1024U;
+    std::vector<u8> staging_buffer{STAGING_BUFFER_SIZE};
     std::array<OGLFramebuffer, 3> draw_fbos;
     std::array<OGLFramebuffer, 3> read_fbos;
 };
