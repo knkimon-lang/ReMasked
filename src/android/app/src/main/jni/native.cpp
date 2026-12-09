@@ -91,6 +91,39 @@ namespace {
 ANativeWindow* s_surface;
 ANativeWindow* s_secondary_surface;
 
+class PrimitiveArrayCriticalGuard {
+public:
+    PrimitiveArrayCriticalGuard(JNIEnv* env_, jbyteArray array_)
+        : env(env_), array(array_), pointer(reinterpret_cast<jbyte*>(
+                                             env->GetPrimitiveArrayCritical(array, nullptr))) {}
+    ~PrimitiveArrayCriticalGuard() {
+        Release();
+    }
+
+    void Release() {
+        if (pointer) {
+            env->ReleasePrimitiveArrayCritical(array, pointer, JNI_ABORT);
+            pointer = nullptr;
+        }
+    }
+
+    [[nodiscard]] jbyte* Get() const {
+        return pointer;
+    }
+
+    explicit operator bool() const {
+        return pointer != nullptr;
+    }
+
+    PrimitiveArrayCriticalGuard(const PrimitiveArrayCriticalGuard&) = delete;
+    PrimitiveArrayCriticalGuard& operator=(const PrimitiveArrayCriticalGuard&) = delete;
+
+private:
+    JNIEnv* env;
+    jbyteArray array;
+    jbyte* pointer;
+};
+
 enum class CompressionStatus : jint {
     Success = 0,
     Compress_Unsupported = 1,
@@ -1587,11 +1620,11 @@ JNIEXPORT jbyteArray JNICALL Java_org_citra_citra_1emu_NativeLibrary_dekuiDecode
     const std::size_t length=std::size_t(width)*height;
     if(std::size_t(env->GetArrayLength(input))!=length)return nullptr;
     std::vector<u8> linear(length*4);
-    jbyte* pinned = reinterpret_cast<jbyte*>(env->GetPrimitiveArrayCritical(input, nullptr));
+    PrimitiveArrayCriticalGuard pinned{env, input};
     if (!pinned) return nullptr;
-    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned), length};
+    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned.Get()), length};
     VideoCore::UNSWIZZLE_TABLE[format](width,height,0,length,linear,raw);
-    env->ReleasePrimitiveArrayCritical(input, pinned, JNI_ABORT);
+    pinned.Release();
     Common::FlipRGBA8Texture(linear,width,height);
     auto result=env->NewByteArray(linear.size());env->SetByteArrayRegion(result,0,linear.size(),reinterpret_cast<const jbyte*>(linear.data()));return result;
 }
@@ -1603,14 +1636,14 @@ JNIEXPORT jlongArray JNICALL Java_org_citra_citra_1emu_NativeLibrary_dekuiTextur
     const auto pixel_format=static_cast<VideoCore::PixelFormat>(format);
     const std::size_t length=std::size_t(width)*height*VideoCore::GetFormatBpp(pixel_format)/8;
     if(std::size_t(env->GetArrayLength(input))<length)return nullptr;
-    jbyte* pinned = reinterpret_cast<jbyte*>(env->GetPrimitiveArrayCritical(input, nullptr));
-    if (!pinned) return nullptr;
-    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned), length};
     std::vector<u8> linear(std::size_t(width)*height*VideoCore::GetFormatBytesPerPixel(pixel_format));
+    PrimitiveArrayCriticalGuard pinned{env, input};
+    if (!pinned) return nullptr;
+    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned.Get()), length};
     VideoCore::UNSWIZZLE_TABLE[format](width,height,0,length,linear,raw);
     const jlong hashes[]={static_cast<jlong>(Common::CityHash64(reinterpret_cast<const char*>(raw.data()),raw.size())),
                           static_cast<jlong>(Common::CityHash64(reinterpret_cast<const char*>(linear.data()),linear.size()))};
-    env->ReleasePrimitiveArrayCritical(input, pinned, JNI_ABORT);
+    pinned.Release();
     auto result=env->NewLongArray(2);env->SetLongArrayRegion(result,0,2,hashes);return result;
 }
 
