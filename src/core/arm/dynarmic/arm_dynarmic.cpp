@@ -1888,6 +1888,8 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     config.optimizations |= Dynarmic::OptimizationFlag::FastDispatch;
     config.optimizations |= Dynarmic::OptimizationFlag::BlockLinking;
     config.optimizations |= Dynarmic::OptimizationFlag::ReturnStackBuffer;
+    config.recompile_on_fastmem_failure = true;
+    config.fastmem_exclusive_access = false;
     if (current_page_table
 #ifdef ENABLE_MM3D_PRESENTATION
         && !camera_tracing
