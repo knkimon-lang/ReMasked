@@ -987,6 +987,20 @@ class SettingsFragmentPresenter(private val fragmentView: SettingsFragmentView) 
                 )
             )
             add(
+                RunnableSetting(
+                    R.string.post_processing_shader_editor,
+                    0,
+                    true,
+                    0,
+                    {
+                        PostProcessingShaderEditor().show(
+                            settingsActivity.supportFragmentManager,
+                            PostProcessingShaderEditor.TAG
+                        )
+                    }
+                )
+            )
+            add(
                 SingleChoiceSetting(
                     IntSetting.RESOLUTION_FACTOR,
                     R.string.internal_resolution,

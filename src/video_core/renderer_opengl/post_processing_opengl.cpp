@@ -262,10 +262,6 @@ std::string GetCinematicPostProcessingShaderCode() {
 }
 
 std::string GetPostProcessingShaderCode(bool anaglyph, std::string_view shader) {
-    if (!anaglyph && shader == "cinematic_default") {
-        return GetCinematicPostProcessingShaderCode();
-    }
-
     std::string shader_dir = FileUtil::GetUserPath(FileUtil::UserPath::ShaderDir);
     std::string shader_path;
 
