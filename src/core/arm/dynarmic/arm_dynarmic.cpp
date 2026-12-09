@@ -1881,8 +1881,11 @@ void ARM_Dynarmic::ServeBreak([[maybe_unused]] int signal) {
 std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     Dynarmic::A32::UserConfig config;
     config.callbacks = cb.get();
-    constexpr std::size_t jit_code_cache_size = 256 * 1024 * 1024;
+    constexpr std::size_t jit_code_cache_size = 128 * 1024 * 1024;
     config.code_cache_size = jit_code_cache_size;
+    config.optimizations |= Dynarmic::OptimizationFlag::FastDispatch;
+    config.optimizations |= Dynarmic::OptimizationFlag::BlockLinking;
+    config.optimizations |= Dynarmic::OptimizationFlag::ReturnStackBuffer;
     if (current_page_table
 #ifdef ENABLE_MM3D_PRESENTATION
         && !camera_tracing
