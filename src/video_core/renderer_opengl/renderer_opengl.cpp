@@ -421,20 +421,29 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
                render_3d == Settings::StereoRenderOption::ReverseInterlaced) {
         shader_data += HostShaders::OPENGL_PRESENT_INTERLACED_FRAG;
     } else {
-        if (Settings::values.pp_shader_name.GetValue() == "None (builtin)") {
-            shader_data += HostShaders::OPENGL_PRESENT_FRAG;
+        const std::string shader_name = Settings::values.pp_shader_name.GetValue();
+        if (shader_name.empty() || shader_name == "None" ||
+            shader_name == "None (builtin)") {
+            shader_data += OpenGL::GetCinematicPostProcessingShaderCode();
         } else {
-            std::string shader_text = OpenGL::GetPostProcessingShaderCode(
-                false, Settings::values.pp_shader_name.GetValue());
+            std::string shader_text =
+                OpenGL::GetPostProcessingShaderCode(false, shader_name);
             if (shader_text.empty()) {
-                // Should probably provide some information that the shader couldn't load
-                shader_data += HostShaders::OPENGL_PRESENT_FRAG;
+                shader_data += OpenGL::GetCinematicPostProcessingShaderCode();
             } else {
                 shader_data += shader_text;
             }
         }
     }
     shader.Create(HostShaders::OPENGL_PRESENT_VERT, shader_data);
+    if (shader.handle == 0) {
+        LOG_ERROR(Render_OpenGL,
+                  "Post-processing shader '{}' failed to compile; falling back to cinematic_default",
+                  Settings::values.pp_shader_name.GetValue());
+        shader_data = fragment_shader_precision_OES +
+                      OpenGL::GetCinematicPostProcessingShaderCode();
+        shader.Create(HostShaders::OPENGL_PRESENT_VERT, shader_data);
+    }
     state.draw.shader_program = shader.handle;
     state.Apply();
     uniform_modelview_matrix = glGetUniformLocation(shader.handle, "modelview_matrix");
@@ -456,6 +465,10 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
     uniform_i_resolution = glGetUniformLocation(shader.handle, "i_resolution");
     uniform_o_resolution = glGetUniformLocation(shader.handle, "o_resolution");
     uniform_layer = glGetUniformLocation(shader.handle, "layer");
+    uniform_slot_0 = glGetUniformLocation(shader.handle, "uniform_slot_0");
+    uniform_slot_1 = glGetUniformLocation(shader.handle, "uniform_slot_1");
+    uniform_slot_2 = glGetUniformLocation(shader.handle, "uniform_slot_2");
+    uniform_slot_3 = glGetUniformLocation(shader.handle, "uniform_slot_3");
     attrib_position = glGetAttribLocation(shader.handle, "vert_position");
     attrib_tex_coord = glGetAttribLocation(shader.handle, "vert_tex_coord");
 }
@@ -675,6 +688,8 @@ void RendererOpenGL::DrawSingleScreenStereo(const ScreenInfo& screen_info_l,
  * Draws the emulated screens to the emulator window.
  */
 void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool flipped) {
+    const OpenGLState state_before_present = state;
+
     if (settings.bg_color_update_requested.exchange(false)) {
         // Update background color before drawing
         glClearColor(Settings::values.bg_red.GetValue(), Settings::values.bg_green.GetValue(),
@@ -700,6 +715,16 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
     std::array<GLfloat, 3 * 2> ortho_matrix =
         MakeOrthographicMatrix((float)layout.width, (float)layout.height, flipped);
     glUniformMatrix3x2fv(uniform_modelview_matrix, 1, GL_FALSE, ortho_matrix.data());
+
+    const auto bind_float_uniform = [](GLint location, float value) {
+        if (location >= 0) {
+            glUniform1f(location, value);
+        }
+    };
+    bind_float_uniform(uniform_slot_0, Settings::values.shader_uniform_slot_0.GetValue());
+    bind_float_uniform(uniform_slot_1, Settings::values.shader_uniform_slot_1.GetValue());
+    bind_float_uniform(uniform_slot_2, Settings::values.shader_uniform_slot_2.GetValue());
+    bind_float_uniform(uniform_slot_3, Settings::values.shader_uniform_slot_3.GetValue());
 
     // Bind texture in Texture Unit 0
     glUniform1i(uniform_color_texture, 0);
@@ -736,6 +761,9 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         }
     }
     ResetSecondLayerOpacity();
+    state.depth = state_before_present.depth;
+    state.blend = state_before_present.blend;
+    state.Apply();
 }
 
 void RendererOpenGL::ApplySecondLayerOpacity(float opacity) {

@@ -625,10 +625,10 @@ struct Values {
 
     SwitchableSetting<bool> filter_mode{true, Keys::filter_mode};
     SwitchableSetting<std::string> pp_shader_name{"None (builtin)", Keys::pp_shader_name};
-    SwitchableSetting<float> shader_uniform_slot_0{0.f, Keys::shader_uniform_slot_0};
-    SwitchableSetting<float> shader_uniform_slot_1{0.f, Keys::shader_uniform_slot_1};
-    SwitchableSetting<float> shader_uniform_slot_2{0.f, Keys::shader_uniform_slot_2};
-    SwitchableSetting<float> shader_uniform_slot_3{0.f, Keys::shader_uniform_slot_3};
+    SwitchableSetting<float> shader_uniform_slot_0{1.0f, Keys::shader_uniform_slot_0};
+    SwitchableSetting<float> shader_uniform_slot_1{1.1f, Keys::shader_uniform_slot_1};
+    SwitchableSetting<float> shader_uniform_slot_2{0.2f, Keys::shader_uniform_slot_2};
+    SwitchableSetting<float> shader_uniform_slot_3{0.3f, Keys::shader_uniform_slot_3};
     SwitchableSetting<std::string> anaglyph_shader_name{"Dubois (builtin)",
                                                         Keys::anaglyph_shader_name};
 
