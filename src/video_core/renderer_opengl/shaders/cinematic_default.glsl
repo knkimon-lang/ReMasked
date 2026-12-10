@@ -3,12 +3,12 @@ uniform float uniform_slot_1;
 uniform float uniform_slot_2;
 uniform float uniform_slot_3;
 
-float3 ACES(float3 color) {
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
+mediump float3 ACES(mediump float3 color) {
+    const mediump float a = 2.51;
+    const mediump float b = 0.03;
+    const mediump float c = 2.43;
+    const mediump float d = 0.59;
+    const mediump float e = 0.14;
     return clamp((color * (a * color + b)) /
                  (color * (c * color + d) + e),
                  0.0, 1.0);
@@ -54,15 +54,17 @@ void main() {
                   smoothstep(0.55, 1.0, vignette_distance);
     saturated *= vignette;
 
-    mediump float bayer[16];
-    bayer[0] = 0.0;  bayer[1] = 8.0;  bayer[2] = 2.0;  bayer[3] = 10.0;
-    bayer[4] = 12.0; bayer[5] = 4.0;  bayer[6] = 14.0; bayer[7] = 6.0;
-    bayer[8] = 3.0;  bayer[9] = 11.0; bayer[10] = 1.0; bayer[11] = 9.0;
-    bayer[12] = 15.0; bayer[13] = 7.0; bayer[14] = 13.0; bayer[15] = 5.0;
-
     int pixel_x = int(mod(gl_FragCoord.x, 4.0));
     int pixel_y = int(mod(gl_FragCoord.y, 4.0));
-    int bayer_index = pixel_y * 4 + pixel_x;
-    float dither = (bayer[bayer_index] / 16.0 - 0.5) / 255.0;
+    mediump float bayer_value =
+        pixel_y == 0 ? (pixel_x == 0 ? 0.0 : pixel_x == 1 ? 8.0 :
+                        pixel_x == 2 ? 2.0 : 10.0) :
+        pixel_y == 1 ? (pixel_x == 0 ? 12.0 : pixel_x == 1 ? 4.0 :
+                        pixel_x == 2 ? 14.0 : 6.0) :
+        pixel_y == 2 ? (pixel_x == 0 ? 3.0 : pixel_x == 1 ? 11.0 :
+                        pixel_x == 2 ? 1.0 : 9.0) :
+                       (pixel_x == 0 ? 15.0 : pixel_x == 1 ? 7.0 :
+                        pixel_x == 2 ? 13.0 : 5.0);
+    mediump float dither = (bayer_value / 16.0 - 0.5) / 255.0;
     SetOutput(float4(clamp(saturated + dither, 0.0, 1.0), 1.0));
 }
