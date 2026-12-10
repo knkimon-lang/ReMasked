@@ -14,7 +14,7 @@ class Driver;
 
 class OGLStreamBuffer : private NonCopyable {
 public:
-    explicit OGLStreamBuffer(Driver& driver, GLenum target, GLsizeiptr size,
+    explicit OGLStreamBuffer(const Driver& driver, GLenum target, GLsizeiptr size,
                              bool prefer_coherent = false);
     ~OGLStreamBuffer();
 

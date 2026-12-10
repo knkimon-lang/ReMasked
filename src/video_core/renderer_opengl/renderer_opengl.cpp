@@ -3,6 +3,7 @@
 // Refer to the license.txt file included.
 
 #include <array>
+#include <string>
 
 #include "common/logging/log.h"
 #include "common/microprofile.h"
@@ -444,15 +445,15 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
         LOG_ERROR(Render_OpenGL,
                   "Post-processing shader '{}' failed to compile; falling back to cinematic_default",
                   Settings::values.pp_shader_name.GetValue());
-        shader_data = fragment_shader_precision_OES +
+        shader_data = std::string{fragment_shader_precision_OES} +
                       OpenGL::GetCinematicPostProcessingShaderCode();
         shader.Create(HostShaders::OPENGL_PRESENT_VERT, shader_data);
     }
     if (shader.handle == 0) {
         LOG_ERROR(Render_OpenGL,
                   "Cinematic post-processing shader failed to compile; falling back to pass-through");
-        shader_data = fragment_shader_precision_OES +
-                      HostShaders::OPENGL_PRESENT_FRAG;
+        shader_data = std::string{fragment_shader_precision_OES} +
+                      std::string{HostShaders::OPENGL_PRESENT_FRAG};
         shader.Create(HostShaders::OPENGL_PRESENT_VERT, shader_data);
     }
     state.draw.shader_program = shader.handle;
