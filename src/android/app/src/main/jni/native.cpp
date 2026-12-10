@@ -1628,7 +1628,7 @@ JNIEXPORT jbyteArray JNICALL Java_org_citra_citra_1emu_NativeLibrary_dekuiDecode
     std::vector<u8> linear(length*4);
     PrimitiveArrayCriticalGuard pinned{env, input};
     if (!pinned) return nullptr;
-    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned.Get()), length};
+    const std::span<u8> raw{reinterpret_cast<u8*>(pinned.Get()), length};
     VideoCore::UNSWIZZLE_TABLE[format](width,height,0,length,linear,raw);
     pinned.Release();
     Common::FlipRGBA8Texture(linear,width,height);
@@ -1645,7 +1645,7 @@ JNIEXPORT jlongArray JNICALL Java_org_citra_citra_1emu_NativeLibrary_dekuiTextur
     std::vector<u8> linear(std::size_t(width)*height*VideoCore::GetFormatBytesPerPixel(pixel_format));
     PrimitiveArrayCriticalGuard pinned{env, input};
     if (!pinned) return nullptr;
-    const std::span<const u8> raw{reinterpret_cast<const u8*>(pinned.Get()), length};
+    const std::span<u8> raw{reinterpret_cast<u8*>(pinned.Get()), length};
     VideoCore::UNSWIZZLE_TABLE[format](width,height,0,length,linear,raw);
     const jlong hashes[]={static_cast<jlong>(Common::CityHash64(reinterpret_cast<const char*>(raw.data()),raw.size())),
                           static_cast<jlong>(Common::CityHash64(reinterpret_cast<const char*>(linear.data()),linear.size()))};
