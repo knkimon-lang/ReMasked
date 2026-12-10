@@ -15,6 +15,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Apply Dynarmic JIT Optimizations
+        run: git apply dynarmic_jit_optimizations.patch
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
