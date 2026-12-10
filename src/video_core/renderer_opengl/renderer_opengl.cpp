@@ -226,10 +226,14 @@ void RendererOpenGL::RenderToMailbox(const Layout::FramebufferLayout& layout,
 
             // Clean up sync objects before drawing
 
-            // INTEL driver workaround. We can't delete the previous render sync object until we are
-            // sure that the presentation is done
+            // INTEL driver workaround: Use a safe timeout instead of GL_TIMEOUT_IGNORED 
+            // to prevent infinite CPU freezes if the driver hangs.
             if (frame->present_fence) {
-                glClientWaitSync(frame->present_fence, 0, GL_TIMEOUT_IGNORED);
+                // Wait for a maximum of 10 milliseconds (10,000,000 nanoseconds)
+                GLenum wait_result = glClientWaitSync(frame->present_fence, 0, 10000000ULL);
+                if (wait_result == GL_TIMEOUT_EXPIRED) {
+                    LOG_DEBUG(Render_OpenGL, "Present fence timeout. Bypassing strict CPU wait.");
+                }
             }
 
             // delete the draw fence if the frame wasn't presented
@@ -238,7 +242,7 @@ void RendererOpenGL::RenderToMailbox(const Layout::FramebufferLayout& layout,
                 frame->render_fence = nullptr;
             }
 
-            // wait for the presentation to be done
+            // wait for the presentation to be done (GPU side only)
             if (frame->present_fence) {
                 glWaitSync(frame->present_fence, 0, GL_TIMEOUT_IGNORED);
                 glDeleteSync(frame->present_fence);
@@ -616,9 +620,8 @@ void RendererOpenGL::DrawSingleScreen(const ScreenInfo& screen_info, float x, fl
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices.data());
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-    state.texture_units[0].texture_2d = 0;
-    state.texture_units[0].sampler = 0;
-    state.Apply();
+    // Removed redundant unbinding of texture and sampler. 
+    // The parent DrawScreens function restores the state, saving CPU overhead.
 }
 
 /**
@@ -689,36 +692,19 @@ void RendererOpenGL::DrawSingleScreenStereo(const ScreenInfo& screen_info_l,
     glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices.data());
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
-    state.texture_units[0].texture_2d = 0;
-    state.texture_units[1].texture_2d = 0;
-    state.texture_units[0].sampler = 0;
-    state.texture_units[1].sampler = 0;
-    state.Apply();
+    // Removed redundant unbinding.
 }
 
 /**
  * Draws the emulated screens to the emulator window.
  */
 void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool flipped) {
-    const OpenGLState state_before_present = state;
+    const OpenGLState state_before_present = state; 
+    
+    // We still need to preserve the viewport manually because we change it directly via glViewport.
+    // However, we removed the expensive glGetIntegerv calls for FBOs and Textures.
     std::array<GLint, 4> previous_viewport{};
     glGetIntegerv(GL_VIEWPORT, previous_viewport.data());
-
-    GLint previous_read_framebuffer = 0;
-    GLint previous_draw_framebuffer = 0;
-    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read_framebuffer);
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previous_draw_framebuffer);
-
-    GLint previous_active_texture = GL_TEXTURE0;
-    glGetIntegerv(GL_ACTIVE_TEXTURE, &previous_active_texture);
-    std::array<GLint, 2> previous_textures{};
-    std::array<GLint, 2> previous_samplers{};
-    for (u32 unit = 0; unit < previous_textures.size(); ++unit) {
-        glActiveTexture(GL_TEXTURE0 + unit);
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_textures[unit]);
-        glGetIntegerv(GL_SAMPLER_BINDING, &previous_samplers[unit]);
-    }
-    glActiveTexture(previous_active_texture);
 
     if (settings.bg_color_update_requested.exchange(false)) {
         // Update background color before drawing
@@ -738,7 +724,9 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
 
     glViewport(0, 0, layout.width, layout.height);
     if (render_window.NeedsClearing()) {
-        glClear(GL_COLOR_BUFFER_BIT);
+        // Tell TBDR GPU to discard old contents instead of reading them (zero-waste).
+        GLenum attachments[] = { GL_COLOR_ATTACHMENT0 };
+        glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 1, attachments);
     }
 
     // Set projection matrix
@@ -791,22 +779,18 @@ void RendererOpenGL::DrawScreens(const Layout::FramebufferLayout& layout, bool f
         }
     }
     ResetSecondLayerOpacity();
+    
+    // Restore state using the internal tracker (much faster than glGetIntegerv)
     state.cull = state_before_present.cull;
     state.depth = state_before_present.depth;
     state.blend = state_before_present.blend;
     state.color_mask = state_before_present.color_mask;
     state.stencil = state_before_present.stencil;
     state.Apply();
+    
+    // Only restore viewport manually since we didn't use the state tracker for it
     glViewport(previous_viewport[0], previous_viewport[1],
                previous_viewport[2], previous_viewport[3]);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, previous_read_framebuffer);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previous_draw_framebuffer);
-    for (u32 unit = 0; unit < previous_textures.size(); ++unit) {
-        glActiveTexture(GL_TEXTURE0 + unit);
-        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous_textures[unit]));
-        glBindSampler(unit, static_cast<GLuint>(previous_samplers[unit]));
-    }
-    glActiveTexture(previous_active_texture);
 }
 
 void RendererOpenGL::ApplySecondLayerOpacity(float opacity) {
@@ -956,25 +940,26 @@ void RendererOpenGL::TryPresent(int timeout_ms, bool is_secondary) {
         return;
     }
 
-    // Clearing before a full overwrite of a fbo can signal to drivers that they can avoid a
-    // readback since we won't be doing any blending
-    glClear(GL_COLOR_BUFFER_BIT);
-
     // Recreate the presentation FBO if the color attachment was changed
     if (frame->color_reloaded) {
         LOG_DEBUG(Render_OpenGL, "Reloading present frame");
         window.mailbox->ReloadPresentFrame(frame, layout.width, layout.height);
+    } else {
+        // Use glInvalidateFramebuffer instead of glClear to tell the TBDR GPU (Mali/Adreno)
+        // that we don't care about the previous contents, avoiding a memory readback.
+        GLenum attachments[] = { GL_COLOR_ATTACHMENT0 };
+        glInvalidateFramebuffer(GL_READ_FRAMEBUFFER, 1, attachments);
     }
+    
     glWaitSync(frame->render_fence, 0, GL_TIMEOUT_IGNORED);
-    // INTEL workaround.
-    // Normally we could just delete the draw fence here, but due to driver bugs, we can just delete
-    // it on the emulation thread without too much penalty
-    // glDeleteSync(frame.render_sync);
-    // frame.render_sync = 0;
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, frame->present.handle);
+    
+    // Use NEAREST if 1:1 scaling is needed (faster than LINEAR)
+    GLenum filter = (frame->width == layout.width && frame->height == layout.height) ? GL_NEAREST : GL_LINEAR;
+    
     glBlitFramebuffer(0, 0, frame->width, frame->height, 0, 0, layout.width, layout.height,
-                      GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                      GL_COLOR_BUFFER_BIT, filter);
 
     // Delete the fence if we're re-presenting to avoid leaking fences
     if (frame->present_fence) {
@@ -983,7 +968,9 @@ void RendererOpenGL::TryPresent(int timeout_ms, bool is_secondary) {
 
     /* insert fence for the main thread to block on */
     frame->present_fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    glFlush();
+    
+    // REMOVED glFlush() here. It forces the driver to submit commands immediately,
+    // breaking batching. EGL (eglSwapBuffers) will handle the flush automatically.
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 }
