@@ -5,9 +5,15 @@
 // Refer to the license.txt file included.
 
 #include <algorithm>
+#include <atomic>
 #include <codecvt>
+#include <condition_variable>
+#include <cstring>
+#include <jni.h>
+#include <mutex>
 #include <span>
 #include <thread>
+#include <vector>
 #include <dlfcn.h>
 
 #include <android/api-level.h>

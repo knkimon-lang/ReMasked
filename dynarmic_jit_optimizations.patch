@@ -140,7 +140,7 @@ index 6b38c41093ea40fb39ad88cb0419efcd5ec63140..053237ef9e51f5dd4c80152ec4843595
                  invalid_cache_ranges.clear();
                  return;
 diff --git a/externals/dynarmic/src/dynarmic/backend/arm64/a32_jitstate.h b/externals/dynarmic/src/dynarmic/backend/arm64/a32_jitstate.h
-index 978bf84ad2bfcfe2638358f2c4b9e46ccda4d3ea..412419e237e472af7c37baa37244d04920752f80 100644
+index 978bf84ad2bfcfe2638358f2c4b9e46ccda4d3ea..882a40ef4b6cb1b56c109d5562e5fbf37d74e372 100644
 --- a/externals/dynarmic/src/dynarmic/backend/arm64/a32_jitstate.h
 +++ b/externals/dynarmic/src/dynarmic/backend/arm64/a32_jitstate.h
 @@ -15,6 +15,12 @@
@@ -156,12 +156,8 @@ index 978bf84ad2bfcfe2638358f2c4b9e46ccda4d3ea..412419e237e472af7c37baa37244d049
      u32 cpsr_nzcv = 0;
      u32 cpsr_q = 0;
      u32 cpsr_jaifm = 0;
-@@ -24,6 +30,18 @@ struct A32JitState {
-     u32 fpsr_nzcv = 0;
- 
-     std::array<u32, 16> regs{};
- 
-     u32 upper_location_descriptor;
+@@ -32,2 +38,14 @@
+     u32 exclusive_state = 0;
 +    static constexpr size_t FastDispatchCount = 64;
 +    std::array<u32, FastDispatchCount> fast_dispatch_descriptors{};
 +    std::array<u64, FastDispatchCount> fast_dispatch_codeptrs{};
