@@ -87,6 +87,7 @@
 #endif
 #include <csignal>
 #include <cstring>
+#include <csignal>
 #include <dynarmic/interface/A32/a32.h>
 #include <dynarmic/interface/optimization_flags.h>
 #include "common/assert.h"
@@ -1890,6 +1891,12 @@ std::unique_ptr<Dynarmic::A32::Jit> ARM_Dynarmic::MakeJit() {
     config.optimizations |= Dynarmic::OptimizationFlag::ReturnStackBuffer;
     config.recompile_on_fastmem_failure = true;
     config.fastmem_exclusive_access = false;
+    if (const auto fastmem_pointer = memory.GetFastmemPointer()) {
+        config.fastmem_pointer = *fastmem_pointer;
+    } else {
+        LOG_CRITICAL(Core_ARM11,
+                     "4 GiB fastmem reservation unavailable; Dynarmic will use page-table fallback");
+    }
     if (current_page_table
 #ifdef ENABLE_MM3D_PRESENTATION
         && !camera_tracing
