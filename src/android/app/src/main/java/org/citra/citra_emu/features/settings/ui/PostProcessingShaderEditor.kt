@@ -22,7 +22,6 @@ import java.io.File
 import java.io.IOException
 import org.citra.citra_emu.NativeLibrary
 import org.citra.citra_emu.features.settings.model.FloatSetting
-import org.citra.citra_emu.features.settings.model.Settings
 import org.citra.citra_emu.features.settings.model.StringSetting
 import org.citra.citra_emu.features.settings.utils.SettingsFile
 

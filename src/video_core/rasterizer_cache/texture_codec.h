@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cstring>
 #include <span>
 #if defined(__aarch64__)
 #include <arm_neon.h>
