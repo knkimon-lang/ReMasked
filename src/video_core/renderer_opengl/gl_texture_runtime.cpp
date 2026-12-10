@@ -430,6 +430,8 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
     glActiveTexture(TEMP_UNIT);
     glBindTexture(GL_TEXTURE_2D, Handle(0));
 
+    GLint previous_pbo = 0;
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &previous_pbo);
     const auto [pbo, pbo_offset, _] =
         runtime->texture_upload_buffer.Map(static_cast<GLsizeiptr>(staging.size), 4);
     std::memcpy(pbo, staging.mapped.data(), staging.size);
@@ -438,7 +440,8 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
     glTexSubImage2D(GL_TEXTURE_2D, upload.texture_level, upload.texture_rect.left,
                     upload.texture_rect.bottom, unscaled_width, unscaled_height, tuple.format,
                     tuple.type, reinterpret_cast<const void*>(pbo_offset));
-    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+    runtime->texture_upload_buffer.FenceUpload();
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, static_cast<GLuint>(previous_pbo));
 
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 

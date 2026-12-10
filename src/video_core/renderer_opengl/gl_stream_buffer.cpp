@@ -72,9 +72,7 @@ std::tuple<u8*, GLintptr, bool> OGLStreamBuffer::Map(GLsizeiptr size, GLintptr a
         invalidate = true;
 
         if (buffer_sync) {
-            glClientWaitSync(buffer_sync, 0, GL_TIMEOUT_IGNORED);
-            glDeleteSync(buffer_sync);
-            buffer_sync = 0;
+            WaitForUpload();
         }
 
         if (persistent) {
@@ -103,17 +101,36 @@ void OGLStreamBuffer::Unmap(GLsizeiptr size) {
     }
 
     if (gl_target == GL_PIXEL_UNPACK_BUFFER) {
-        if (buffer_sync) {
-            glDeleteSync(buffer_sync);
-        }
-        buffer_sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        // The upload is fenced explicitly after glTexSubImage2D by FenceUpload().
     }
 
     if (!persistent) {
         glUnmapBuffer(gl_target);
     }
-
     buffer_pos += size;
+}
+
+void OGLStreamBuffer::FenceUpload() {
+    if (gl_target != GL_PIXEL_UNPACK_BUFFER) {
+        return;
+    }
+    if (buffer_sync) {
+        glDeleteSync(buffer_sync);
+    }
+    buffer_sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+}
+
+void OGLStreamBuffer::WaitForUpload() {
+    if (!buffer_sync) {
+        return;
+    }
+    const GLenum result =
+        glClientWaitSync(buffer_sync, 0, 1000000000);
+    if (result == GL_WAIT_FAILED || result == GL_TIMEOUT_EXPIRED) {
+        glFinish();
+    }
+    glDeleteSync(buffer_sync);
+    buffer_sync = 0;
 }
 
 } // namespace OpenGL

@@ -448,6 +448,13 @@ void RendererOpenGL::ReloadShader(Settings::StereoRenderOption render_3d) {
                       OpenGL::GetCinematicPostProcessingShaderCode();
         shader.Create(HostShaders::OPENGL_PRESENT_VERT, shader_data);
     }
+    if (shader.handle == 0) {
+        LOG_ERROR(Render_OpenGL,
+                  "Cinematic post-processing shader failed to compile; falling back to pass-through");
+        shader_data = fragment_shader_precision_OES +
+                      HostShaders::OPENGL_PRESENT_FRAG;
+        shader.Create(HostShaders::OPENGL_PRESENT_VERT, shader_data);
+    }
     state.draw.shader_program = shader.handle;
     state.Apply();
     uniform_modelview_matrix = glGetUniformLocation(shader.handle, "modelview_matrix");

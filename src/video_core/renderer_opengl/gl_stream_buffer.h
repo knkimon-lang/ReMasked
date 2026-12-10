@@ -32,6 +32,8 @@ public:
     std::tuple<u8*, GLintptr, bool> Map(GLsizeiptr size, GLintptr alignment = 0);
 
     void Unmap(GLsizeiptr size);
+    void FenceUpload();
+    void WaitForUpload();
 
 private:
     OGLBuffer gl_buffer;
