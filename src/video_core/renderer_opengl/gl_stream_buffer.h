@@ -5,6 +5,7 @@
 #pragma once
 
 #include <tuple>
+#include <glad/glad.h>
 #include "video_core/renderer_opengl/gl_resource_manager.h"
 
 namespace OpenGL {
@@ -44,6 +45,7 @@ private:
     GLintptr mapped_offset = 0;
     GLsizeiptr mapped_size = 0;
     u8* mapped_ptr = nullptr;
+    GLsync buffer_sync = 0;
 };
 
 } // namespace OpenGL

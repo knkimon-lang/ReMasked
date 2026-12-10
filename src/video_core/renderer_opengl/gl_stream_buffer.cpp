@@ -42,6 +42,10 @@ OGLStreamBuffer::~OGLStreamBuffer() {
         glBindBuffer(gl_target, gl_buffer.handle);
         glUnmapBuffer(gl_target);
     }
+    if (buffer_sync) {
+        glDeleteSync(buffer_sync);
+        buffer_sync = 0;
+    }
     gl_buffer.Release();
 }
 
@@ -67,6 +71,12 @@ std::tuple<u8*, GLintptr, bool> OGLStreamBuffer::Map(GLsizeiptr size, GLintptr a
         buffer_pos = 0;
         invalidate = true;
 
+        if (buffer_sync) {
+            glClientWaitSync(buffer_sync, 0, GL_TIMEOUT_IGNORED);
+            glDeleteSync(buffer_sync);
+            buffer_sync = 0;
+        }
+
         if (persistent) {
             glUnmapBuffer(gl_target);
         }
@@ -90,6 +100,13 @@ void OGLStreamBuffer::Unmap(GLsizeiptr size) {
 
     if (!coherent && size > 0) {
         glFlushMappedBufferRange(gl_target, buffer_pos - mapped_offset, size);
+    }
+
+    if (gl_target == GL_PIXEL_UNPACK_BUFFER) {
+        if (buffer_sync) {
+            glDeleteSync(buffer_sync);
+        }
+        buffer_sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
 
     if (!persistent) {

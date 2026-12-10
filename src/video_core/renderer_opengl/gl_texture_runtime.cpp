@@ -116,7 +116,8 @@ static constexpr std::array<FormatTuple, 8> CUSTOM_TUPLES = {{
 } // Anonymous namespace
 
 TextureRuntime::TextureRuntime(const Driver& driver_, VideoCore::RendererBase& renderer_)
-    : driver{driver_}, renderer{renderer_}, blit_helper{driver} {
+    : driver{driver_}, renderer{renderer_}, blit_helper{driver},
+      texture_upload_buffer{driver, GL_PIXEL_UNPACK_BUFFER, 64 * 1024 * 1024, false} {
     for (std::size_t i = 0; i < draw_fbos.size(); ++i) {
         draw_fbos[i].Create();
         read_fbos[i].Create();
@@ -429,9 +430,15 @@ void Surface::Upload(const VideoCore::BufferTextureCopy& upload,
     glActiveTexture(TEMP_UNIT);
     glBindTexture(GL_TEXTURE_2D, Handle(0));
 
+    const auto [pbo, pbo_offset, _] =
+        runtime->texture_upload_buffer.Map(static_cast<GLsizeiptr>(staging.size), 4);
+    std::memcpy(pbo, staging.mapped.data(), staging.size);
+    runtime->texture_upload_buffer.Unmap(static_cast<GLsizeiptr>(staging.size));
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, runtime->texture_upload_buffer.GetHandle());
     glTexSubImage2D(GL_TEXTURE_2D, upload.texture_level, upload.texture_rect.left,
                     upload.texture_rect.bottom, unscaled_width, unscaled_height, tuple.format,
-                    tuple.type, staging.mapped.data());
+                    tuple.type, reinterpret_cast<const void*>(pbo_offset));
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
