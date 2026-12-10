@@ -160,6 +160,8 @@ index 978bf84ad2bfcfe2638358f2c4b9e46ccda4d3ea..412419e237e472af7c37baa37244d049
      u32 fpsr_nzcv = 0;
  
      std::array<u32, 16> regs{};
+ 
+     u32 upper_location_descriptor;
 +    static constexpr size_t FastDispatchCount = 64;
 +    std::array<u32, FastDispatchCount> fast_dispatch_descriptors{};
 +    std::array<u64, FastDispatchCount> fast_dispatch_codeptrs{};
@@ -172,8 +174,6 @@ index 978bf84ad2bfcfe2638358f2c4b9e46ccda4d3ea..412419e237e472af7c37baa37244d049
 +        fast_dispatch_ages.fill(0);
 +        fast_dispatch_next = 0;
 +    }
- 
-     u32 upper_location_descriptor;
  
 diff --git a/externals/dynarmic/src/dynarmic/backend/arm64/a64_address_space.cpp b/externals/dynarmic/src/dynarmic/backend/arm64/a64_address_space.cpp
 index d4fe9a9cb77ca3b5965cf5c299fd8eb35a308eca..f15bd7d637e1c1a98f71ccfd5b4f7e645b49d1df 100644
